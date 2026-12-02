@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="hr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulator regulacije temperature</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap" rel="stylesheet">
+<style>
+/* VOICE  work: a lab instrument for a mechatronics workshop, plain and exact
+   IDEA   the faceplate of a process controller with its trend recorder
+   PICTURE the trend: x(t) against w over 120 min, heater power strip below
+   COLOUR white ground, black ink, signal red for temperature, one grey, pale blue for the open window
+   TYPE   Archivo wide 800 for readouts and title, Archivo for text
+   LAYOUT laptop: readouts across the top, trend left, controls right; phone: title, readouts, trend, controls */
+:root{color-scheme:light;--bg:#ffffff;--ink:#121212;--mut:#5c6166;--rule:#dcdfe2;--panel:#f3f4f5;--heat:#e4002b;--band:rgba(228,0,43,.09);--win:#dcefff;--prev:#a7adb3;--pow:#121212}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0e0e0e;--ink:#ececec;--mut:#a3a8ad;--rule:#2c3034;--panel:#17191b;--heat:#ff4b5c;--band:rgba(255,75,92,.14);--win:#15304a;--prev:#5f666d;--pow:#d9d9d9}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0e0e0e;--ink:#ececec;--mut:#a3a8ad;--rule:#2c3034;--panel:#17191b;--heat:#ff4b5c;--band:rgba(255,75,92,.14);--win:#15304a;--prev:#5f666d;--pow:#d9d9d9}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,"Segoe UI",Arial,sans-serif;overflow-x:clip}
+.wrap{max-width:1240px;margin:0 auto;padding:16px max(2.5vw,16px) 28px}
+header{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px 28px;align-items:end;border-top:6px solid var(--ink);padding-top:12px}
+h1{font-size:clamp(26px,3.4vw,38px);line-height:1.05;letter-spacing:-.02em;font-weight:800;font-stretch:112%;margin:0;text-wrap:balance}
+.sub{margin:6px 0 0;color:var(--mut);font-size:15px}
+.read{display:grid;grid-template-columns:repeat(5,auto);gap:4px 22px}
+.read div{display:grid}
+.read span{font-size:13px;color:var(--mut)}
+.read b{font-size:clamp(22px,2.6vw,32px);font-weight:800;font-stretch:112%;font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.1}
+.read .hx b{color:var(--heat)}
+main{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:20px;margin-top:16px;align-items:start}
+.fig{position:relative;height:clamp(260px,46vh,440px);border-bottom:1px solid var(--rule)}
+.fig.small{height:86px;border-bottom:0;margin-top:4px}
+.fig canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:pan-y}
+.legend{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:14px;color:var(--mut);margin:8px 0 0}
+.legend i{display:inline-block;width:22px;height:0;border-top:3px solid var(--heat);vertical-align:middle;margin-right:6px}
+.legend i.w{border-top:2px dashed var(--ink)}
+.legend i.p{border-top-color:var(--prev)}
+.legend i.y{height:10px;border:0;background:var(--pow);opacity:.8}
+.cap{margin:14px 0 0;font-size:14px;font-weight:800}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:0;margin-top:4px;border-top:3px solid var(--ink)}
+.stats div{padding:8px 12px 6px 0;border-bottom:1px solid var(--rule)}
+.stats span{display:block;font-size:13px;color:var(--mut)}
+.stats b{font-size:22px;font-weight:800;font-stretch:112%;font-variant-numeric:tabular-nums;white-space:nowrap}
+.stats small{font-size:13px;color:var(--mut);margin-left:6px;white-space:nowrap}
+.ctl{background:var(--panel);padding:16px;border-top:6px solid var(--heat)}
+.ctl h2{font-size:17px;margin:0 0 8px;font-weight:800}
+.seg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:2px solid var(--ink);margin-bottom:14px}
+.seg button{font:inherit;font-size:15px;font-weight:700;min-height:44px;border:0;border-left:2px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer;padding:0 4px}
+.seg button:first-child{border-left:0}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.row{margin:0 0 10px}
+.row label{display:flex;justify-content:space-between;gap:8px;font-size:15px}
+.row output{font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+.row[hidden]{display:none}
+input[type=range]{width:100%;height:32px;margin:0;accent-color:var(--heat);cursor:pointer}
+.chk{display:flex;gap:10px;align-items:center;font-size:15px;min-height:44px;cursor:pointer}
+.chk input{width:22px;height:22px;accent-color:var(--heat);flex:none}
+.btns{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:8px;margin-top:6px}
+.btns button,.speed button{font:inherit;font-weight:800;font-size:16px;min-height:46px;border:2px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer}
+.btns .go{background:var(--heat);border-color:var(--heat);color:#fff}
+.speed{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;margin-top:8px}
+.speed button{font-size:14px;font-weight:700;min-height:44px;border-width:1px}
+.speed button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--heat);outline-offset:2px}
+.status{font-size:14px;color:var(--mut);margin:10px 0 0;min-height:21px}
+.note{font-size:13px;color:var(--mut);margin-top:18px;border-top:1px solid var(--rule);padding-top:8px}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}header{grid-template-columns:minmax(0,1fr)}.read{grid-template-columns:repeat(5,minmax(0,1fr));gap:4px 10px}}
+@media(max-width:600px){.read{grid-template-columns:repeat(3,minmax(0,1fr))}.read b{font-size:22px}.fig{height:300px}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div>
+    <h1>Regulacija temperature prostorije</h1>
+    <p class="sub">Grijalica 3 kW · prostorija na početku ima 16 °C · pokus traje 120 min</p>
+  </div>
+  <div class="read" aria-live="off">
+    <div><span>vrijeme t</span><b id="rt">0 min</b></div>
+    <div class="hx"><span>izmjerena x</span><b id="rx">16,0 °C</b></div>
+    <div><span>željena w</span><b id="rw">21,0 °C</b></div>
+    <div><span>odstupanje e</span><b id="re">5,0 °C</b></div>
+    <div><span>snaga grijalice y</span><b id="ry">100 %</b></div>
+  </div>
+</header>
+<main>
+  <section aria-label="Graf pokusa">
+    <div class="fig"><canvas id="cx" role="img" aria-label="Temperatura u prostoriji kroz vrijeme"></canvas></div>
+    <div class="fig small"><canvas id="cy" role="img" aria-label="Snaga grijalice kroz vrijeme"></canvas></div>
+    <p class="legend"><span><i></i>x — izmjerena temperatura</span><span><i class="w"></i>w — željena temperatura</span><span><i class="y"></i>y — snaga grijalice (donji graf)</span><span id="lgp" hidden><i class="p"></i><span id="lgpt">prethodni pokus</span></span></p>
+    <p class="cap">Od 60. do 120. minute</p>
+    <div class="stats" aria-live="polite">
+      <div><span>najniža x</span><b id="smin">—</b><small id="smint"></small></div>
+      <div><span>najviša x</span><b id="smax">—</b><small id="smaxt"></small></div>
+      <div><span>uključenja grijalice</span><b id="sons">—</b></div>
+      <div><span>odstupanje e na kraju</span><b id="send">—</b></div>
+      <div id="srecw" hidden><span>povratak na w ± 0,2 °C</span><b id="srec">—</b></div>
+    </div>
+  </section>
+  <aside class="ctl" aria-label="Postavke">
+    <h2>Regulator</h2>
+    <div class="seg" role="group" aria-label="Vrsta regulatora">
+      <button type="button" data-m="onoff" aria-pressed="true" aria-label="Dvopoložajni" title="Dvopoložajni">Dvopol.</button>
+      <button type="button" data-m="P" aria-pressed="false">P</button>
+      <button type="button" data-m="PI" aria-pressed="false">PI</button>
+      <button type="button" data-m="PID" aria-pressed="false">PID</button>
+    </div>
+    <div class="row"><label for="iw"><span>Željena temperatura w</span><output id="ow"></output></label><input id="iw" type="range" min="15" max="25" step="0.5" value="21"></div>
+    <div class="row" data-for="onoff"><label for="iH"><span>Histereza H</span><output id="oH"></output></label><input id="iH" type="range" min="0.5" max="4" step="0.5" value="1"></div>
+    <div class="row" data-for="P PI PID"><label for="iKp"><span>Pojačanje K<sub>p</sub></span><output id="oKp"></output></label><input id="iKp" type="range" min="5" max="100" step="5" value="20"></div>
+    <div class="row" data-for="PI PID"><label for="iTi"><span>Integracijsko vrijeme T<sub>i</sub></span><output id="oTi"></output></label><input id="iTi" type="range" min="2" max="60" step="1" value="20"></div>
+    <div class="row" data-for="PID"><label for="iTd"><span>Derivacijsko vrijeme T<sub>d</sub></span><output id="oTd"></output></label><input id="iTd" type="range" min="0" max="10" step="0.5" value="4"></div>
+    <div class="row"><label for="iz"><span>Vanjska temperatura z</span><output id="oz"></output></label><input id="iz" type="range" min="-10" max="15" step="1" value="5"></div>
+    <label class="chk"><input id="iwin" type="checkbox"> Prozor otvoren od 60. do 70. min</label>
+    <div class="btns"><button type="button" class="go" id="bgo">Pokreni pokus</button><button type="button" id="bpause">Pauza</button></div>
+    <div class="speed" role="group" aria-label="Brzina pokusa">
+      <button type="button" data-s="10" aria-pressed="true">Normalno</button>
+      <button type="button" data-s="40" aria-pressed="false">Brzo</button>
+      <button type="button" data-s="0" aria-pressed="false">Odmah</button>
+    </div>
+    <p class="status" id="st" aria-live="polite"></p>
+  </aside>
+</main>
+<p class="note">Model: prostorija s toplinskim kapacitetom, uljna grijalica koja se sporo grije i hladi i osjetnik temperature s malim kašnjenjem. Postavke se mogu mijenjati i tijekom pokusa. Radioničke vježbe · 4. TM</p>
+</div>
+<script>
+// Model: prostorija grijana električnom grijalicom (3 kW), osjetnik s kašnjenjem, regulator.
+// Zajednički kod za simulator (preglednik) i za izračun rješenja (Node).
+const MODEL = { PMAX: 3000, GOUT: 100, GWIN: 60, CR: 180000, CH: 10000, GH: 50, TAUS: 60, T0: 16, WIN_FROM: 60, WIN_TO: 70, TEND: 120 };
+class Sim {
+  constructor(p) { this.p = Object.assign({ mode: 'onoff', w: 21, H: 1, Kp: 20, Ti: 20, Td: 3, z: 5, win: false }, p); this.reset(); }
+  reset() {
+    const T0 = MODEL.T0;
+    this.t = 0; this.Tr = T0; this.Th = T0; this.Ts = T0; this.I = 0; this.on = this.Ts < this.p.w; this.y = 0; this.prevTs = T0;
+    this.switchOns = []; this.trace = [];
+    this.y = this.control(1, true); this.record();
+  }
+  set(p) {
+    const old = this.p.mode, oldY = this.y; Object.assign(this.p, p);
+    if (p.mode && p.mode !== old) {
+      // bezudarni prijelaz: I-dio postavimo tako da izlaz ostane isti
+      const e = this.p.w - this.Ts;
+      if (this.p.mode === 'PI' || this.p.mode === 'PID') this.I = this.p.Ti * (oldY / this.p.Kp - e);
+      if (this.p.mode === 'onoff') this.on = oldY > 50;
+    }
+  }
+  winOpen() { return this.p.win && this.t >= MODEL.WIN_FROM * 60 && this.t < MODEL.WIN_TO * 60; }
+  control(dt, init) {
+    const p = this.p, e = p.w - this.Ts;
+    if (p.mode === 'onoff') {
+      if (!this.on && this.Ts <= p.w - p.H / 2) { this.on = true; if (!init) this.switchOns.push(this.t / 60); }
+      else if (this.on && this.Ts >= p.w + p.H / 2) this.on = false;
+      return this.on ? 100 : 0;
+    }
+    if (p.mode === 'P') return Math.max(0, Math.min(100, p.Kp * e));
+    const dx = init ? 0 : (this.Ts - this.prevTs) / dt * 60;          // °C/min
+    const D = p.mode === 'PID' ? -p.Td * dx : 0;
+    const Inew = this.I + e * dt / 60;                                   // °C·min
+    let u = p.Kp * (e + Inew / p.Ti + D);
+    if ((u > 100 && e > 0) || (u < 0 && e < 0)) u = p.Kp * (e + this.I / p.Ti + D); // zaustavi integraciju u zasićenju
+    else this.I = Inew;
+    return Math.max(0, Math.min(100, u));
+  }
+  step(dt = 1) {
+    const M = MODEL, G = M.GOUT + (this.winOpen() ? M.GWIN : 0), P = this.y / 100 * M.PMAX;
+    const qh = M.GH * (this.Th - this.Tr);
+    this.Th += dt * (P - qh) / M.CH;
+    this.Tr += dt * (qh - G * (this.Tr - this.p.z)) / M.CR;
+    this.prevTs = this.Ts;
+    this.Ts += dt * (this.Tr - this.Ts) / M.TAUS;
+    this.t += dt;
+    this.y = this.control(dt, false);
+    if (Math.round(this.t) % 6 === 0) this.record();
+  }
+  record() { this.trace.push({ t: this.t / 60, x: this.Ts, y: this.y, w: this.p.w }); }
+  runTo(minutes) { while (this.t < minutes * 60 - 1e-9) this.step(1); return this; }
+  stats(from = 60, to = 120) {
+    const tr = this.trace.filter(s => s.t >= from - 1e-9 && s.t <= to + 1e-9);
+    let xmin = Infinity, xmax = -Infinity, tmin = 0, tmax = 0;
+    tr.forEach(s => { if (s.x < xmin) { xmin = s.x; tmin = s.t; } if (s.x > xmax) { xmax = s.x; tmax = s.t; } });
+    const ons = this.switchOns.filter(t => t >= from && t <= to).length;
+    const last = this.trace[this.trace.length - 1];
+    const allMax = Math.max(...this.trace.map(s => s.x));
+    // povratak nakon prozora: prvi trenutak nakon 70. min od kojeg x ostaje unutar w ± 0,2 °C
+    let rec = null;   // -1: nije ni izlazila iz pojasa w ± 0,2 °C; null: na kraju još nije unutar pojasa
+    if (this.p.win) { rec = -1; for (let i = this.trace.length - 1; i >= 0; i--) { const s = this.trace[i]; if (s.t < MODEL.WIN_FROM) break; if (Math.abs(s.x - s.w) > 0.2) { rec = i + 1 < this.trace.length ? this.trace[i + 1].t : null; break; } } }
+    const yavg = tr.reduce((a, s) => a + s.y, 0) / tr.length;
+    return { xmin, xmax, tmin, tmax, ons, xend: last.x, eend: last.w - last.x, allMax, rec, yavg };
+  }
+}
+if (typeof module !== 'undefined') module.exports = { Sim, MODEL };
+
+{
+const $ = id => document.getElementById(id);
+const fmt = (v, d = 1) => { let r = v.toFixed(d); if (+r === 0) r = (0).toFixed(d); return r.replace('.', ',').replace('-', '−'); };
+const P = { mode: 'onoff', w: 21, H: 1, Kp: 20, Ti: 20, Td: 4, z: 5, win: false };
+let sim = null, prev = null, prevLabel = '', running = false, paused = false, speed = 10, last = 0, hover = null;
+const label = p => ({ onoff: 'dvopoložajni, H = ' + fmt(p.H) + ' °C', P: 'P, Kp = ' + p.Kp + ' %/°C', PI: 'PI, Kp = ' + p.Kp + ' %/°C, Ti = ' + p.Ti + ' min', PID: 'PID, Kp = ' + p.Kp + ' %/°C, Ti = ' + p.Ti + ' min, Td = ' + fmt(p.Td) + ' min' })[p.mode] + (p.win ? ', prozor' : '') + (p.z !== 5 ? ', z = ' + fmt(p.z, 0) + ' °C' : '');
+const outs = { w: v => fmt(v) + ' °C', H: v => fmt(v) + ' °C', Kp: v => v + ' %/°C', Ti: v => v + ' min', Td: v => fmt(v) + ' min', z: v => fmt(v, 0) + ' °C' };
+function syncUI() {
+  for (const k of Object.keys(outs)) { $('i' + k).value = P[k]; $('o' + k).textContent = outs[k](P[k]); }
+  document.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === P.mode));
+  document.querySelectorAll('.row[data-for]').forEach(r => r.hidden = !r.dataset.for.split(' ').includes(P.mode));
+  $('iwin').checked = P.win;
+}
+function css(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim() || '#888'; }
+function setup(c) { const r = c.getBoundingClientRect(), d = window.devicePixelRatio || 1; c.width = Math.round(r.width * d); c.height = Math.round(r.height * d); const g = c.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); return { g, W: r.width, H: r.height }; }
+const Y0 = 14, Y1 = 24;
+function drawX() {
+  const c = $('cx'), { g, W, H } = setup(c), m = { l: 46, r: 12, t: 12, b: 30 };
+  const X = t => m.l + (W - m.l - m.r) * t / 120, Yp = v => m.t + (H - m.t - m.b) * (1 - (v - Y0) / (Y1 - Y0));
+  const ink = css('--ink'), mut = css('--mut'), rule = css('--rule');
+  g.font = '13px Archivo, "Segoe UI", Arial, sans-serif'; g.textBaseline = 'middle';
+  if (sim && sim.p.win) { g.fillStyle = css('--win'); g.fillRect(X(60), m.t, X(70) - X(60), H - m.t - m.b); g.fillStyle = mut; g.textAlign = 'center'; g.fillText('prozor', X(65), m.t + 10); }
+  for (let v = Y0; v <= Y1; v++) { g.strokeStyle = rule; g.lineWidth = 1; g.beginPath(); g.moveTo(m.l, Yp(v)); g.lineTo(W - m.r, Yp(v)); g.stroke(); if (v % 2 === 0 || H > 360) { g.fillStyle = mut; g.textAlign = 'right'; g.fillText(v + ' °C', m.l - 6, Yp(v)); } }
+  const step = W < 520 ? 20 : 10;
+  g.textAlign = 'center'; g.textBaseline = 'top';
+  for (let t = 0; t <= 120; t += step) { g.fillStyle = mut; g.textAlign = t === 120 ? 'right' : 'center'; g.fillText(t === 120 && W >= 520 ? '120 min' : String(t), t === 120 ? X(t) + (W >= 520 ? m.r : 6) : X(t), H - m.b + 8); g.strokeStyle = rule; g.beginPath(); g.moveTo(X(t), H - m.b); g.lineTo(X(t), H - m.b + 4); g.stroke(); }
+  g.save(); g.beginPath(); g.rect(m.l, m.t, W - m.l - m.r, H - m.t - m.b); g.clip();
+  if (sim && sim.p.mode === 'onoff') { g.fillStyle = css('--band'); g.fillRect(m.l, Yp(sim.p.w + sim.p.H / 2), W - m.l - m.r, Yp(sim.p.w - sim.p.H / 2) - Yp(sim.p.w + sim.p.H / 2)); }
+  const line = (tr, key, col, lw, dash) => { if (!tr || !tr.length) return; g.strokeStyle = col; g.lineWidth = lw; g.setLineDash(dash || []); g.beginPath(); tr.forEach((s, i) => i ? g.lineTo(X(s.t), Yp(s[key])) : g.moveTo(X(s.t), Yp(s[key]))); g.stroke(); g.setLineDash([]); };
+  if (prev) line(prev, 'x', css('--prev'), 2);
+  if (sim) { line(sim.trace, 'w', ink, 1.5, [6, 5]); line(sim.trace, 'x', css('--heat'), 2.75); }
+  g.restore();
+  if (hover !== null && sim) {
+    const s = nearest(hover); if (s) { const px = X(s.t); g.strokeStyle = mut; g.lineWidth = 1; g.beginPath(); g.moveTo(px, m.t); g.lineTo(px, H - m.b); g.stroke();
+      g.fillStyle = css('--heat'); g.beginPath(); g.arc(px, Yp(Math.max(Y0, Math.min(Y1, s.x))), 4, 0, 7); g.fill();
+      const txt = fmt(s.t, 1) + ' min · x = ' + fmt(s.x) + ' °C · y = ' + Math.round(s.y) + ' %'; g.font = '600 13px Archivo, "Segoe UI", Arial, sans-serif'; const tw = g.measureText(txt).width + 12;
+      const bx = Math.max(m.l, Math.min(W - m.r - tw, px - tw / 2)); g.fillStyle = css('--bg'); g.fillRect(bx, m.t + 22, tw, 22); g.strokeStyle = ink; g.strokeRect(bx, m.t + 22, tw, 22); g.fillStyle = ink; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(txt, bx + 6, m.t + 33); }
+  }
+}
+function drawY() {
+  const c = $('cy'), { g, W, H } = setup(c), m = { l: 46, r: 12, t: 6, b: 6 };
+  const X = t => m.l + (W - m.l - m.r) * t / 120, Yp = v => m.t + (H - m.t - m.b) * (1 - v / 100);
+  g.font = '13px Archivo, "Segoe UI", Arial, sans-serif'; g.fillStyle = css('--mut'); g.textAlign = 'right'; g.textBaseline = 'middle';
+  g.fillText('100 %', m.l - 6, Yp(100)); g.fillText('0 %', m.l - 6, Yp(0));
+  g.strokeStyle = css('--rule'); g.beginPath(); g.moveTo(m.l, Yp(0)); g.lineTo(W - m.r, Yp(0)); g.moveTo(m.l, Yp(100)); g.lineTo(W - m.r, Yp(100)); g.stroke();
+  if (!sim || !sim.trace.length) return;
+  const tr = sim.trace; g.globalAlpha = .8; g.fillStyle = css('--pow'); g.beginPath(); g.moveTo(X(tr[0].t), Yp(0));
+  tr.forEach((s, i) => { if (i) g.lineTo(X(s.t), Yp(tr[i - 1].y)); g.lineTo(X(s.t), Yp(s.y)); });
+  g.lineTo(X(tr[tr.length - 1].t), Yp(0)); g.closePath(); g.fill(); g.globalAlpha = 1;
+}
+function nearest(t) { const tr = sim.trace; if (!tr.length) return null; let i = Math.round(t * 10); i = Math.max(0, Math.min(tr.length - 1, i)); return tr[i]; }
+function readouts() {
+  if (!sim) return; const s = sim.trace[sim.trace.length - 1];
+  $('rt').textContent = Math.floor(s.t + 1e-6) + ' min'; $('rx').textContent = fmt(s.x) + ' °C'; $('rw').textContent = fmt(sim.p.w) + ' °C';
+  $('re').textContent = fmt(sim.p.w - s.x) + ' °C'; $('ry').textContent = Math.round(sim.y) + ' %';
+  const done = sim.t >= MODEL.TEND * 60 - 1e-9, past = sim.t / 60 > 60;
+  const st = past ? sim.stats(60, Math.min(120, sim.t / 60)) : null;
+  $('smin').textContent = st ? fmt(st.xmin) + ' °C' : '—'; $('smint').textContent = st ? 'u ' + Math.round(st.tmin) + '. min' : '';
+  $('smax').textContent = st ? fmt(st.xmax) + ' °C' : '—'; $('smaxt').textContent = st ? 'u ' + Math.round(st.tmax) + '. min' : '';
+  $('sons').textContent = st && sim.p.mode === 'onoff' ? st.ons : '—';
+  $('send').textContent = done ? fmt(sim.p.w - s.x) + ' °C' : '—';
+  $('srecw').hidden = !sim.p.win; $('srec').textContent = !done || !st ? '—' : st.rec === -1 ? 'nije izlazila' : st.rec === null ? 'još nije' : 'u ' + Math.round(st.rec) + '. min';
+}
+function draw() { drawX(); drawY(); readouts(); }
+function start() {
+  if (sim && sim.trace.length > 1) { prev = sim.trace; prevLabel = label(sim.p); $('lgp').hidden = false; $('lgpt').textContent = 'prethodni pokus: ' + prevLabel; }
+  sim = new Sim(Object.assign({}, P)); paused = false; $('bpause').textContent = 'Pauza';
+  if (window.innerWidth < 900) { const f = document.querySelector('.fig'); try { f.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); } catch (e) { f.scrollIntoView(); } }
+  if (speed === 0) { sim.runTo(MODEL.TEND); running = false; $('st').textContent = 'Pokus je završen: ' + label(sim.p) + '.'; draw(); return; }
+  running = true; last = performance.now(); $('st').textContent = 'Pokus traje: ' + label(sim.p) + '.'; requestAnimationFrame(tick);
+}
+function tick(now) {
+  if (!running) return;
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  if (!paused) { const target = Math.min(MODEL.TEND * 60, sim.t + speed * 60 * dt); while (sim.t < target - 1e-9) sim.step(1); }
+  draw();
+  if (sim.t >= MODEL.TEND * 60 - 1e-9) { running = false; $('st').textContent = 'Pokus je završen: ' + label(sim.p) + '.'; return; }
+  requestAnimationFrame(tick);
+}
+function setParam(k, v) { P[k] = v; syncUI(); if (sim && running) sim.set({ [k]: v }); draw(); }
+document.querySelectorAll('.seg button').forEach(b => b.addEventListener('click', () => setParam('mode', b.dataset.m)));
+for (const k of Object.keys(outs)) $('i' + k).addEventListener('input', e => setParam(k, parseFloat(e.target.value)));
+$('iwin').addEventListener('change', e => setParam('win', e.target.checked));
+$('bgo').addEventListener('click', start);
+$('bpause').addEventListener('click', () => { if (!running) return; paused = !paused; $('bpause').textContent = paused ? 'Nastavi' : 'Pauza'; $('st').textContent = paused ? 'Pokus je zaustavljen.' : 'Pokus traje: ' + label(sim.p) + '.'; });
+document.querySelectorAll('.speed button').forEach(b => b.addEventListener('click', () => { speed = +b.dataset.s; document.querySelectorAll('.speed button').forEach(x => x.setAttribute('aria-pressed', x === b)); }));
+const cx = $('cx');
+const hv = e => { const r = cx.getBoundingClientRect(), x = e.clientX - r.left; const t = (x - 46) / (r.width - 58) * 120; hover = t >= 0 && t <= 120 ? t : null; if (!running) drawX(); };
+cx.addEventListener('pointermove', hv); cx.addEventListener('pointerdown', hv); cx.addEventListener('pointerleave', e => { if (e.pointerType !== 'mouse') return; hover = null; if (!running) drawX(); });
+const ro = new ResizeObserver(() => draw()); ro.observe(cx); ro.observe($('cy'));
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => draw());
+new MutationObserver(() => draw()).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+syncUI();
+sim = new Sim(Object.assign({}, P)); sim.runTo(MODEL.TEND);
+$('st').textContent = 'Prikazan je pokus s dvopoložajnim regulatorom. Postavi regulator i pritisni »Pokreni pokus«.';
+draw();
+}
+</script>
+</body>
+</html>
